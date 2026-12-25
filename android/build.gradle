@@ -1,0 +1,31 @@
+plugins { id 'com.android.application' version '8.7.3' }
+
+android {
+    namespace 'app.lillemig.offline'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+    defaultConfig {
+        applicationId 'app.lillemig.offline'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+    }
+}
+
+// A required input (not a Copy task, which may silently skip a missing file).
+abstract class StagePage extends DefaultTask {
+    @InputFile @PathSensitive(PathSensitivity.RELATIVE) abstract RegularFileProperty getPage()
+    @OutputDirectory abstract DirectoryProperty getOutputDir()
+    @TaskAction void stage() {
+        def out = outputDir.file('lillemig.html').get().asFile
+        out.parentFile.mkdirs()
+        java.nio.file.Files.copy(page.get().asFile.toPath(), out.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+}
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    def stage = tasks.register("stage${variant.name.capitalize()}Page", StagePage) {
+        page.set(layout.projectDirectory.file('../lillemig.html'))
+    }
+    variant.sources.assets.addGeneratedSourceDirectory(stage, { it.outputDir })
+}

@@ -1,0 +1,41 @@
+name: Android debug APK
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Install SDK packages
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Build both variants and check actual packages
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/test_project.py
+          gradle --no-daemon clean assembleDebug assembleRelease
+          for apk in build/outputs/apk/{debug,release}/*.apk; do
+            python3 tests/check_apk.py "$apk"
+            perms=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$apk")
+            printf '%s\n' "$perms"
+            if grep -q '^uses-permission' <<< "$perms"; then exit 1; fi
+          done
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose build/outputs/apk/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LilleMig-debug
+          path: android/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
